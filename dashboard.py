@@ -1,886 +1,277 @@
 import streamlit as st
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
+import numpy as np
 
-# =========================================================
-# 1. KONFIGURASI HALAMAN
-# =========================================================
+# ==========================================
+# 1. KONFIGURASI HALAMAN & STYLE (FRONT-END)
+# ==========================================
 st.set_page_config(
-    page_title="Pantau Udara Jakarta",
-    page_icon="🌫️",
+    page_title="Dashboard Udara Bersih India",
+    page_icon="🍃",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# =========================================================
-# 2. CSS PROFESIONAL
-# =========================================================
+# Custom CSS untuk mempercantik UI (Professional & Clean Look)
 st.markdown("""
-<style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+    <style>
+        html, body, [class*="css"] {
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        }
 
-    html, body, [class*="css"] {
-        font-family: 'Inter', sans-serif;
-    }
+        .kpi-card {
+            background-color: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            text-align: center;
+            margin-bottom: 15px;
+        }
 
-    .stApp {
-        background:
-            radial-gradient(circle at top left, rgba(37, 99, 235, 0.12), transparent 30%),
-            radial-gradient(circle at top right, rgba(20, 184, 166, 0.10), transparent 28%),
-            #F6F8FB;
-    }
+        .kpi-title {
+            font-size: 14px;
+            color: #6c757d;
+            text-transform: uppercase;
+            font-weight: bold;
+        }
 
-    .main .block-container {
-        padding-top: 2rem;
-        padding-bottom: 3rem;
-        max-width: 1450px;
-    }
+        .kpi-value {
+            font-size: 28px;
+            font-weight: bold;
+            margin: 5px 0;
+        }
 
-    section[data-testid="stSidebar"] {
-        background: #0F172A;
-    }
-
-    section[data-testid="stSidebar"] h1,
-    section[data-testid="stSidebar"] h2,
-    section[data-testid="stSidebar"] h3,
-    section[data-testid="stSidebar"] p,
-    section[data-testid="stSidebar"] label,
-    section[data-testid="stSidebar"] span {
-        color: #E5E7EB !important;
-    }
-
-    .hero {
-        padding: 34px 36px;
-        border-radius: 30px;
-        background:
-            linear-gradient(135deg, rgba(15, 23, 42, 0.97), rgba(30, 64, 175, 0.90));
-        color: white;
-        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
-        margin-bottom: 1.5rem;
-        position: relative;
-        overflow: hidden;
-    }
-
-    .hero:after {
-        content: "";
-        position: absolute;
-        right: -100px;
-        top: -100px;
-        width: 280px;
-        height: 280px;
-        border-radius: 999px;
-        border: 42px solid rgba(255,255,255,0.08);
-    }
-
-    .hero-eyebrow {
-        font-size: 0.78rem;
-        text-transform: uppercase;
-        letter-spacing: 0.18em;
-        font-weight: 800;
-        color: #93C5FD;
-        margin-bottom: 12px;
-    }
-
-    .hero-title {
-        font-size: clamp(2.1rem, 5vw, 4.8rem);
-        line-height: 0.95;
-        font-weight: 900;
-        letter-spacing: -0.065em;
-        margin-bottom: 16px;
-        max-width: 900px;
-    }
-
-    .hero-subtitle {
-        font-size: 1.03rem;
-        line-height: 1.7;
-        color: #CBD5E1;
-        max-width: 780px;
-    }
-
-    .kpi-card {
-        padding: 22px 22px 20px 22px;
-        border-radius: 24px;
-        background: rgba(255,255,255,0.92);
-        border: 1px solid rgba(226, 232, 240, 0.95);
-        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.07);
-        min-height: 148px;
-    }
-
-    .kpi-card.good {
-        border-left: 8px solid #22C55E;
-    }
-
-    .kpi-card.moderate {
-        border-left: 8px solid #EAB308;
-    }
-
-    .kpi-card.unhealthy {
-        border-left: 8px solid #F97316;
-    }
-
-    .kpi-card.bad {
-        border-left: 8px solid #EF4444;
-    }
-
-    .kpi-card.unknown {
-        border-left: 8px solid #94A3B8;
-    }
-
-    .kpi-label {
-        color: #64748B;
-        font-size: 0.72rem;
-        font-weight: 850;
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
-        margin-bottom: 9px;
-    }
-
-    .kpi-value {
-        font-size: 2.1rem;
-        line-height: 1.05;
-        font-weight: 900;
-        letter-spacing: -0.055em;
-        color: #0F172A;
-        margin-bottom: 10px;
-    }
-
-    .kpi-note {
-        color: #64748B;
-        font-size: 0.86rem;
-        line-height: 1.45;
-    }
-
-    .panel {
-        background: rgba(255,255,255,0.93);
-        border: 1px solid rgba(226, 232, 240, 0.95);
-        border-radius: 26px;
-        padding: 20px 20px 12px 20px;
-        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.06);
-        margin-bottom: 1rem;
-    }
-
-    .section-title {
-        font-size: 1.12rem;
-        font-weight: 850;
-        letter-spacing: -0.03em;
-        color: #0F172A;
-        margin-bottom: 0.25rem;
-    }
-
-    .section-caption {
-        color: #64748B;
-        font-size: 0.88rem;
-        margin-bottom: 0.8rem;
-    }
-
-    .mini-insight {
-        background: #EFF6FF;
-        border: 1px solid #BFDBFE;
-        color: #1E3A8A;
-        padding: 15px 17px;
-        border-radius: 20px;
-        font-size: 0.92rem;
-        line-height: 1.55;
-        margin-bottom: 1rem;
-    }
-
-    .empty-state {
-        padding: 42px;
-        border-radius: 30px;
-        text-align: center;
-        background: white;
-        border: 1px dashed #CBD5E1;
-        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.05);
-    }
-
-    div[data-testid="stMetricValue"] {
-        font-weight: 900;
-    }
-
-    div[data-testid="stSelectbox"] label,
-    div[data-testid="stMultiSelect"] label,
-    div[data-testid="stDateInput"] label {
-        font-weight: 800 !important;
-    }
-</style>
+        .alert-banner {
+            padding: 15px;
+            border-radius: 8px;
+            color: white;
+            font-weight: bold;
+            text-align: center;
+            font-size: 20px;
+            margin-bottom: 25px;
+        }
+    </style>
 """, unsafe_allow_html=True)
 
-# =========================================================
-# 3. KONSTANTA DAN HELPER
-# =========================================================
-REQUIRED_COLUMNS = ["tanggal", "lokasi_spku", "max", "categori", "critical"]
-
-LOKASI_MAP = {
-    "DKI1": "Jakarta Pusat",
-    "DKI2": "Jakarta Utara",
-    "DKI3": "Jakarta Selatan",
-    "DKI4": "Jakarta Timur",
-    "DKI5": "Jakarta Barat",
-}
-
-CATEGORY_COLOR = {
-    "BAIK": "#22C55E",
-    "SEDANG": "#EAB308",
-    "TIDAK SEHAT": "#F97316",
-    "SANGAT TIDAK SEHAT": "#EF4444",
-    "BERBAHAYA": "#7F1D1D",
-    "Tidak diketahui": "#94A3B8",
-}
-
-def normalize_category(value):
-    if pd.isna(value):
-        return "Tidak diketahui"
-
-    text = str(value).strip().upper()
-
-    if text in ["BAIK"]:
-        return "BAIK"
-    elif text in ["SEDANG"]:
-        return "SEDANG"
-    elif text in ["TIDAK SEHAT"]:
-        return "TIDAK SEHAT"
-    elif text in ["SANGAT TIDAK SEHAT"]:
-        return "SANGAT TIDAK SEHAT"
-    elif text in ["BERBAHAYA"]:
-        return "BERBAHAYA"
-    else:
-        return str(value).strip()
-
-def kpi_status_class(category):
-    cat = str(category).upper()
-
-    if cat == "BAIK":
-        return "good"
-    elif cat == "SEDANG":
-        return "moderate"
-    elif cat == "TIDAK SEHAT":
-        return "unhealthy"
-    elif cat in ["SANGAT TIDAK SEHAT", "BERBAHAYA"]:
-        return "bad"
-    else:
-        return "unknown"
-
-def format_number(value, digits=1):
-    if pd.isna(value):
-        return "-"
-    return f"{value:,.{digits}f}".replace(",", ".")
-
-def make_kpi_card(label, value, note, status="unknown"):
-    st.markdown(
-        f"""
-        <div class="kpi-card {status}">
-            <div class="kpi-label">{label}</div>
-            <div class="kpi-value">{value}</div>
-            <div class="kpi-note">{note}</div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-def style_plotly(fig, height=420):
-    fig.update_layout(
-        height=height,
-        margin=dict(l=20, r=20, t=45, b=20),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter, sans-serif", color="#0F172A"),
-        hoverlabel=dict(
-            bgcolor="white",
-            font_size=13,
-            font_family="Inter, sans-serif"
-        ),
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="right",
-            x=1
-        )
-    )
-
-    fig.update_xaxes(
-        showgrid=False,
-        linecolor="#CBD5E1",
-        tickfont=dict(color="#475569")
-    )
-
-    fig.update_yaxes(
-        gridcolor="rgba(148, 163, 184, 0.22)",
-        linecolor="#CBD5E1",
-        tickfont=dict(color="#475569")
-    )
-
-    return fig
-
-# =========================================================
-# 4. LOAD DATA
-# =========================================================
-@st.cache_data(show_spinner=False)
-def load_data(file):
-    if file.name.lower().endswith(".csv"):
-        df = pd.read_csv(file)
-    else:
-        df = pd.read_excel(file)
-
-    missing_columns = [col for col in REQUIRED_COLUMNS if col not in df.columns]
-
-    if missing_columns:
-        raise ValueError(
-            "Kolom berikut belum ada di file: "
-            + ", ".join(missing_columns)
-            + ". Kolom wajib: "
-            + ", ".join(REQUIRED_COLUMNS)
-        )
-
-    df = df.copy()
-
-    df["tanggal"] = pd.to_datetime(df["tanggal"], errors="coerce")
-    df["max"] = pd.to_numeric(df["max"], errors="coerce")
-
-    df = df.dropna(subset=["tanggal", "max"])
-
-    df["lokasi_spku"] = df["lokasi_spku"].astype(str).str.strip()
-    df = df[~df["lokasi_spku"].isin(["0", "", "nan", "None", "NONE"])]
-
-    df["lokasi_nama"] = df["lokasi_spku"].map(LOKASI_MAP).fillna(df["lokasi_spku"])
-
-    df["categori"] = df["categori"].apply(normalize_category)
-    df["critical"] = df["critical"].fillna("Tidak diketahui").astype(str).str.upper()
-
-    df["tahun"] = df["tanggal"].dt.year
-    df["bulan_tahun"] = df["tanggal"].dt.to_period("M").astype(str)
-
-    df = df.sort_values("tanggal").reset_index(drop=True)
-
+# ==========================================
+# 2. MEMUAT & MENYIAPKAN DATA
+# ==========================================
+@st.cache_data
+def load_data():
+    df = pd.read_csv("cleaned_air_quality_india.csv")
+    df['date'] = pd.to_datetime(df['date'], errors='coerce')
+    df['year'] = df['date'].dt.year
+    df['month_name'] = df['date'].dt.strftime('%B')
+    
+    df['no2'] = pd.to_numeric(df['no2'], errors='coerce')
+    df['so2'] = pd.to_numeric(df['so2'], errors='coerce')
+    if 'rspm' in df.columns:
+        df['rspm'] = pd.to_numeric(df['rspm'], errors='coerce')
+        
+    if 'type' in df.columns:
+        df['type'] = df['type'].replace({'Riruo': 'Residential, Rural And Other Areas'})
     return df
 
-# =========================================================
-# 5. SIDEBAR
-# =========================================================
-with st.sidebar:
-    st.markdown("## 🌫️ Pantau Udara")
-    st.caption("Dashboard kualitas udara berbasis data ISPU/SPKU.")
-
-    uploaded_file = st.file_uploader(
-        "Upload data CSV atau XLSX",
-        type=["csv", "xlsx"],
-        help="File wajib memiliki kolom: tanggal, lokasi_spku, max, categori, critical."
-    )
-
-    st.divider()
-
-# =========================================================
-# 6. TAMPILAN AWAL SAAT FILE BELUM DIUPLOAD
-# =========================================================
-if uploaded_file is None:
-    st.markdown("""
-        <div class="hero">
-            <div class="hero-eyebrow">Jakarta Air Quality Monitor</div>
-            <div class="hero-title">Baca udara kota seperti membaca denyut nadi.</div>
-            <div class="hero-subtitle">
-                Upload data ISPU/SPKU untuk melihat indeks terkini, tren kualitas udara,
-                peringkat wilayah, polutan dominan, distribusi kategori, dan pola bulanan.
-            </div>
-        </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("""
-        <div class="empty-state">
-            <h3 style="margin-bottom: 8px;">Upload file untuk mulai</h3>
-            <p style="color:#64748B; margin:0;">
-                Gunakan panel kiri untuk mengunggah file CSV/XLSX.
-                Dashboard akan otomatis membuat filter, KPI, grafik tren, dan tabel data.
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
-
-    st.stop()
-
-# =========================================================
-# 7. PROSES DATA
-# =========================================================
 try:
-    df = load_data(uploaded_file)
-except Exception as e:
-    st.error(f"File belum bisa diproses: {e}")
+    df_clean = load_data()
+except FileNotFoundError:
+    st.error("File 'cleaned_air_quality_india.csv' tidak ditemukan. Pastikan file berada di direktori yang sama.")
     st.stop()
 
-if df.empty:
-    st.warning("Data kosong setelah proses pembersihan. Periksa kembali isi file.")
-    st.stop()
+# ==========================================
+# 3. SIDEBAR / FILTER DENGAN FITUR RESET
+# ==========================================
+st.sidebar.header("🔍 Filter Wilayah & Waktu")
 
-# =========================================================
-# 8. FILTER SIDEBAR
-# =========================================================
-with st.sidebar:
-    st.markdown("### Filter Analisis")
+# Inisialisasi session state untuk tombol reset jika belum ada
+if 'reset_active' not in st.session_state:
+    st.session_state.reset_active = False
 
-    min_date = df["tanggal"].min().date()
-    max_date = df["tanggal"].max().date()
+# Tombol Reset Data
+if st.sidebar.button("🔄 Reset Filter (Semua Kota & Tahun)", use_container_width=True):
+    st.session_state.reset_active = True
+    st.rerun()
 
-    date_range = st.date_input(
-        "Rentang tanggal",
-        value=(min_date, max_date),
-        min_value=min_date,
-        max_value=max_date
-    )
+# Filter Negara Bagian (State) - Tetap wajib dipilih sebagai jangkar data wilayah
+available_states = sorted(df_clean['state'].dropna().unique())
+selected_state = st.sidebar.selectbox("Pilih Negara Bagian (State):", available_states)
+filtered_by_state = df_clean[df_clean['state'] == selected_state]
 
-    lokasi_opsi = sorted(df["lokasi_nama"].dropna().unique().tolist())
-    selected_lokasi = st.multiselect(
-        "Wilayah",
-        options=lokasi_opsi,
-        default=lokasi_opsi
-    )
+# Logika Filter Kota dan Tahun berdasarkan status tombol reset
+if st.session_state.reset_active:
+    st.sidebar.caption("💡 *Mode Reset Aktif: Menampilkan seluruh kota & tahun.*")
+    # Jika tombol filter lain diubah di sidebar, matikan mode reset otomatis
+    if st.sidebar.checkbox("Aktifkan kembali filter spesifik"):
+        st.session_state.reset_active = False
+        st.rerun()
+        
+    # Menyiapkan data agregat gabungan
+    df_display = filtered_by_state
+    location_label = "Seluruh Kota"
+    year_label = "Seluruh Tahun Pengamatan"
+else:
+    available_locations = sorted(filtered_by_state['location'].dropna().unique())
+    selected_location = st.sidebar.selectbox("Pilih Kota/Lokasi (Location):", available_locations)
 
-    polutan_opsi = sorted(df["critical"].dropna().unique().tolist())
-    selected_polutan = st.multiselect(
-        "Polutan utama",
-        options=polutan_opsi,
-        default=polutan_opsi
-    )
+    available_years = sorted(df_clean['year'].dropna().unique().astype(int))
+    selected_year = st.sidebar.selectbox("Pilih Tahun Analisis:", available_years)
 
-    kategori_opsi = sorted(df["categori"].dropna().unique().tolist())
-    selected_kategori = st.multiselect(
-        "Kategori",
-        options=kategori_opsi,
-        default=kategori_opsi
-    )
-
-# =========================================================
-# 9. APPLY FILTER
-# =========================================================
-filtered_df = df.copy()
-
-if isinstance(date_range, tuple) and len(date_range) == 2:
-    start_date, end_date = date_range
-
-    filtered_df = filtered_df[
-        (filtered_df["tanggal"].dt.date >= start_date) &
-        (filtered_df["tanggal"].dt.date <= end_date)
+    # Pemotongan data berdasarkan filter spesifik pengguna
+    df_display = filtered_by_state[
+        (filtered_by_state['location'] == selected_location) & 
+        (filtered_by_state['year'] == selected_year)
     ]
+    location_label = selected_location
+    year_label = f"Tahun {selected_year}"
 
-if selected_lokasi:
-    filtered_df = filtered_df[filtered_df["lokasi_nama"].isin(selected_lokasi)]
+# ==========================================
+# 4. LOGIKA INDEKS KUALITAS UDARA (AQI)
+# ==========================================
+avg_no2 = df_display['no2'].mean()
+avg_so2 = df_display['so2'].mean()
+avg_rspm = df_display['rspm'].mean() if 'rspm' in df_display.columns else np.nan
 
-if selected_polutan:
-    filtered_df = filtered_df[filtered_df["critical"].isin(selected_polutan)]
+status = "BAIK"
+color_hex = "#28a745"
+rekomendasi = "Udara segar! Sangat aman untuk beraktivitas di luar ruangan dan berolahraga."
 
-if selected_kategori:
-    filtered_df = filtered_df[filtered_df["categori"].isin(selected_kategori)]
+max_severity = 0
+for val, limit_sedang, limit_buruk in [(avg_no2, 40, 80), (avg_rspm, 60, 100)]:
+    if not np.isnan(val):
+        if val > limit_buruk:
+            max_severity = max(max_severity, 2)
+        elif val > limit_sedang:
+            max_severity = max(max_severity, 1)
 
-if filtered_df.empty:
-    st.warning("Tidak ada data yang cocok dengan filter saat ini.")
-    st.stop()
+if max_severity == 2:
+    status = "BURUK / BERBAHAYA"
+    color_hex = "#dc3545"
+    rekomendasi = "🚨 PERINGATAN: Kualitas udara rata-rata tidak sehat. Gunakan masker jika keluar rumah, dan kurangi aktivitas fisik berat."
+elif max_severity == 1:
+    status = "SEDANG / SIAGA"
+    color_hex = "#ffc107"
+    rekomendasi = "⚠️ CUKUP AMAN: Udara lapis sedang secara umum. Kelompok sensitif sebaiknya membatasi aktivitas luar ruangan yang terlalu lama."
 
-# =========================================================
-# 10. HITUNG KPI
-# =========================================================
-latest = filtered_df.sort_values("tanggal").iloc[-1]
+# ==========================================
+# 5. HEADER DASHBOARD
+# ==========================================
+st.title("🍃 Apakah Udara di Sekitarmu Aman?")
+st.subheader(f"Analisis Kualitas Udara di {selected_state} ({location_label} — {year_label})")
+st.write("Dashboard interaktif untuk memantau kebersihan udara masyarakat India.")
 
-avg_ispu = filtered_df["max"].mean()
-max_ispu = filtered_df["max"].max()
-min_ispu = filtered_df["max"].min()
-
-dominant_pollutant = (
-    filtered_df["critical"].mode().iloc[0]
-    if not filtered_df["critical"].mode().empty
-    else "-"
-)
-
-dominant_category = (
-    filtered_df["categori"].mode().iloc[0]
-    if not filtered_df["categori"].mode().empty
-    else "-"
-)
-
-worst_row = filtered_df.loc[filtered_df["max"].idxmax()]
-best_row = filtered_df.loc[filtered_df["max"].idxmin()]
-
-# =========================================================
-# 11. HERO DASHBOARD
-# =========================================================
 st.markdown(f"""
-    <div class="hero">
-        <div class="hero-eyebrow">Jakarta Air Quality Command Center</div>
-        <div class="hero-title">Pantau Udara Jakarta</div>
-        <div class="hero-subtitle">
-            Periode data <b>{filtered_df["tanggal"].min().strftime("%d %b %Y")}</b>
-            sampai <b>{filtered_df["tanggal"].max().strftime("%d %b %Y")}</b>.
-            Dashboard ini merangkum kondisi kualitas udara berdasarkan indeks maksimum,
-            kategori ISPU, lokasi SPKU, dan polutan kritis.
-        </div>
+    <div class="alert-banner" style="background-color: {color_hex}; color: {'#000000' if status=='SEDANG / SIAGA' else '#ffffff'};">
+        STATUS UDARA RATA-RATA: {status}
     </div>
 """, unsafe_allow_html=True)
+st.info(rekomendasi)
 
-# =========================================================
-# 12. KPI CARD
-# =========================================================
-kpi1, kpi2, kpi3, kpi4 = st.columns(4)
+# ==========================================
+# 6. LAYOUT UTAMA: KPI CARDS
+# ==========================================
+col1, col2, col3 = st.columns(3)
 
-with kpi1:
-    make_kpi_card(
-        "Indeks terkini",
-        f"{int(latest['max'])}",
-        f"{latest['lokasi_nama']} · {latest['tanggal'].strftime('%d %b %Y')}",
-        kpi_status_class(latest["categori"])
-    )
+with col1:
+    val_text = f"{avg_no2:.1f} µg/m³" if not np.isnan(avg_no2) else "Tidak Ada Data"
+    st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-title">Kadar Gas NO₂ (Polusi Kendaraan)</div>
+            <div class="kpi-value" style="color: {'#dc3545' if avg_no2 > 80 else '#ffc107' if avg_no2 > 40 else '#28a745'}">{val_text}</div>
+            <p style="font-size: 12px; color: #6c757d;">Ambang Aman: &lt; 40 µg/m³</p>
+        </div>
+    """, unsafe_allow_html=True)
 
-with kpi2:
-    make_kpi_card(
-        "Kategori terkini",
-        latest["categori"],
-        f"Polutan utama: {latest['critical']}",
-        kpi_status_class(latest["categori"])
-    )
+with col2:
+    val_text = f"{avg_so2:.1f} µg/m³" if not np.isnan(avg_so2) else "Tidak Ada Data"
+    st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-title">Kadar Gas SO₂ (Polusi Industri)</div>
+            <div class="kpi-value" style="color: {'#dc3545' if avg_so2 > 80 else '#ffc107' if avg_so2 > 40 else '#28a745'}">{val_text}</div>
+            <p style="font-size: 12px; color: #6c757d;">Ambang Aman: &lt; 40 µg/m³</p>
+        </div>
+    """, unsafe_allow_html=True)
 
-with kpi3:
-    make_kpi_card(
-        "Rata-rata ISPU",
-        format_number(avg_ispu, 1),
-        f"Dari {len(filtered_df):,} baris data".replace(",", "."),
-        kpi_status_class(dominant_category)
-    )
+with col3:
+    val_text = f"{avg_rspm:.1f} µg/m³" if not np.isnan(avg_rspm) else "Tidak Ada Data"
+    st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-title">Kadar Debu / RSPM (PM10)</div>
+            <div class="kpi-value" style="color: {'#dc3545' if avg_rspm > 100 else '#ffc107' if avg_rspm > 60 else '#28a745'}">{val_text}</div>
+            <p style="font-size: 12px; color: #6c757d;">Ambang Aman: &lt; 60 µg/m³</p>
+        </div>
+    """, unsafe_allow_html=True)
 
-with kpi4:
-    make_kpi_card(
-        "Nilai tertinggi",
-        f"{int(max_ispu)}",
-        f"Polutan dominan: {dominant_pollutant}",
-        "bad" if max_ispu > 150 else "moderate"
-    )
+# ==========================================
+# 7. LAYOUT GRAFIK: TREN BULANAN & TREN TAHUNAN
+# ==========================================
+st.write("---")
+col_trend1, col_trend2 = st.columns(2)
 
-st.markdown("<br>", unsafe_allow_html=True)
-
-# =========================================================
-# 13. INSIGHT RINGKAS
-# =========================================================
-st.markdown(
-    f"""
-    <div class="mini-insight">
-        <b>Ringkasan cepat:</b>
-        nilai ISPU tertinggi tercatat di <b>{worst_row['lokasi_nama']}</b>
-        pada <b>{worst_row['tanggal'].strftime('%d %b %Y')}</b> dengan indeks
-        <b>{int(worst_row['max'])}</b>. Nilai terendah tercatat di
-        <b>{best_row['lokasi_nama']}</b> pada
-        <b>{best_row['tanggal'].strftime('%d %b %Y')}</b> dengan indeks
-        <b>{int(best_row['max'])}</b>.
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-
-# =========================================================
-# 14. GRAFIK TREN DAN DONUT KATEGORI
-# =========================================================
-left, right = st.columns((1.7, 1))
-
-with left:
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Tren Kualitas Udara Harian</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="section-caption">Rata-rata indeks maksimum per tanggal berdasarkan filter aktif.</div>',
-        unsafe_allow_html=True
-    )
-
-    trend_df = (
-        filtered_df
-        .groupby("tanggal", as_index=False)
-        .agg(rata_rata_ispu=("max", "mean"))
-        .sort_values("tanggal")
-    )
-
-    fig_trend = px.line(
-        trend_df,
-        x="tanggal",
-        y="rata_rata_ispu",
-        markers=True,
-        labels={
-            "tanggal": "Tanggal",
-            "rata_rata_ispu": "Rata-rata ISPU"
-        }
-    )
-
-    fig_trend.update_traces(
-        line=dict(width=3, color="#2563EB"),
-        marker=dict(size=7, color="#0F172A")
-    )
-
-    fig_trend.add_hrect(
-        y0=0,
-        y1=50,
-        fillcolor="#22C55E",
-        opacity=0.08,
-        line_width=0
-    )
-
-    fig_trend.add_hrect(
-        y0=51,
-        y1=100,
-        fillcolor="#EAB308",
-        opacity=0.08,
-        line_width=0
-    )
-
-    fig_trend.add_hrect(
-        y0=101,
-        y1=200,
-        fillcolor="#F97316",
-        opacity=0.07,
-        line_width=0
-    )
-
-    fig_trend.add_hrect(
-        y0=201,
-        y1=max(300, filtered_df["max"].max() + 20),
-        fillcolor="#EF4444",
-        opacity=0.06,
-        line_width=0
-    )
-
-    fig_trend = style_plotly(fig_trend, height=430)
-
-    st.plotly_chart(
-        fig_trend,
-        use_container_width=True,
-        config={"displayModeBar": False}
-    )
-
-    st.markdown('</div>', unsafe_allow_html=True)
-
-with right:
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Komposisi Kategori</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="section-caption">Proporsi kategori kualitas udara dalam data terfilter.</div>',
-        unsafe_allow_html=True
-    )
-
-    cat_df = (
-        filtered_df
-        .groupby("categori", as_index=False)
-        .size()
-        .rename(columns={"size": "jumlah"})
-    )
-
-    if cat_df.empty:
-        st.info("Belum ada data kategori untuk ditampilkan.")
+with col_trend1:
+    st.subheader("📈 Tren Kualitas Udara Bulanan")
+    if not df_display.empty:
+        monthly_trend = df_display.groupby('month_name')[['no2', 'so2']].mean()
+        month_order = ['January', 'February', 'March', 'April', 'May', 'June', 
+                       'July', 'August', 'September', 'October', 'November', 'December']
+        existing_months = [m for m in month_order if m in monthly_trend.index]
+        monthly_trend = monthly_trend.reindex(existing_months).dropna(how='all')
+        
+        if not monthly_trend.empty:
+            st.line_chart(monthly_trend)
+            st.caption(f"Grafik fluktuasi siklus bulanan rata-rata di wilayah terpilih.")
+        else:
+            st.info("Data bulanan tidak mencukupi.")
     else:
-        # PENTING:
-        # Plotly Express tidak punya px.donut().
-        # Donut chart dibuat dengan px.pie(..., hole=0.62).
-        fig_cat = px.pie(
-            cat_df,
-            names="categori",
-            values="jumlah",
-            hole=0.62,
-            color="categori",
-            color_discrete_map=CATEGORY_COLOR
-        )
+        st.warning("Tidak ada data bulanan yang tersedia.")
 
-        fig_cat.update_traces(
-            textposition="inside",
-            textinfo="percent+label",
-            marker=dict(line=dict(color="white", width=3))
-        )
+with col_trend2:
+    st.subheader("📅 Tren Perkembangan Kualitas Udara Tahunan")
+    # Jika mode reset aktif, langsung ambil tren tahunan seluruh negara bagian, jika tidak, batasi per kota
+    df_history_source = filtered_by_state if st.session_state.reset_active else df_clean[df_clean['location'] == selected_location]
+    
+    if not df_history_source.empty:
+        yearly_trend = df_history_source.groupby('year')[['no2', 'so2']].mean().dropna(how='all')
+        if not yearly_trend.empty:
+            st.line_chart(yearly_trend)
+            st.caption("Perkembangan histori emisi polutan jangka panjang tahunan.")
+        else:
+            st.info("Data histori tahunan tidak mencukupi.")
+    else:
+        st.warning("Histori tahunan tidak tersedia.")
 
-        fig_cat = style_plotly(fig_cat, height=430)
+# ==========================================
+# 8. PERBANDINGAN ANTAR KOTA & TIPE WILAYAH
+# ==========================================
+st.write("---")
+col_left, col_right = st.columns(2)
 
-        st.plotly_chart(
-            fig_cat,
-            use_container_width=True,
-            config={"displayModeBar": False}
-        )
+with col_left:
+    st.subheader("🏙️ Perbandingan Kualitas Udara Antar Kota")
+    
+    # Menyesuaikan filter pembanding berdasarkan mode reset
+    df_compare_source = filtered_by_state if st.session_state.reset_active else filtered_by_state[filtered_by_state['year'] == selected_year]
+    
+    if not df_compare_source.empty:
+        city_comparison = df_compare_source.groupby('location')[['no2', 'so2']].mean().dropna(how='all')
+        if not city_comparison.empty:
+            st.bar_chart(city_comparison)
+            st.caption(f"Grafik komparatif polusi kumulatif antar kota di {selected_state}.")
+        else:
+            st.write("Data polusi antar kota tidak tersedia.")
+    else:
+        st.write("Tidak ada data pembanding kota yang ditemukan.")
 
-    st.markdown('</div>', unsafe_allow_html=True)
+with col_right:
+    st.subheader("🏢 Tingkat Polusi Berdasarkan Tipe Wilayah")
+    state_clean_type = filtered_by_state.dropna(subset=['type'])
+    type_comparison = state_clean_type.groupby('type')[['no2', 'so2']].mean().dropna(how='all')
+    
+    if not type_comparison.empty:
+        st.bar_chart(type_comparison)
+        st.caption("Daerah Industri cenderung memiliki kadar polusi lebih tinggi daripada perumahan.")
+    else:
+        st.write("Data tipe wilayah tidak tersedia.")
 
-# =========================================================
-# 15. RANKING WILAYAH DAN POLUTAN
-# =========================================================
-rank_col, pollutant_col = st.columns(2)
-
-with rank_col:
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Peringkat Wilayah</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="section-caption">Semakin tinggi nilai rata-rata, semakin perlu dipantau.</div>',
-        unsafe_allow_html=True
-    )
-
-    loc_df = (
-        filtered_df
-        .groupby("lokasi_nama", as_index=False)
-        .agg(rata_rata_ispu=("max", "mean"))
-        .sort_values("rata_rata_ispu", ascending=True)
-    )
-
-    fig_bar = px.bar(
-        loc_df,
-        x="rata_rata_ispu",
-        y="lokasi_nama",
-        orientation="h",
-        text="rata_rata_ispu",
-        labels={
-            "rata_rata_ispu": "Rata-rata ISPU",
-            "lokasi_nama": "Wilayah"
-        }
-    )
-
-    fig_bar.update_traces(
-        marker_color="#1D4ED8",
-        texttemplate="%{text:.1f}",
-        textposition="outside",
-        cliponaxis=False
-    )
-
-    fig_bar = style_plotly(fig_bar, height=390)
-
-    st.plotly_chart(
-        fig_bar,
-        use_container_width=True,
-        config={"displayModeBar": False}
-    )
-
-    st.markdown('</div>', unsafe_allow_html=True)
-
-with pollutant_col:
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Polutan Paling Sering Menjadi Kritis</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="section-caption">Dihitung dari frekuensi kemunculan kolom critical.</div>',
-        unsafe_allow_html=True
-    )
-
-    pol_df = (
-        filtered_df
-        .groupby("critical", as_index=False)
-        .size()
-        .rename(columns={"size": "jumlah"})
-        .sort_values("jumlah", ascending=False)
-    )
-
-    fig_pol = px.bar(
-        pol_df,
-        x="critical",
-        y="jumlah",
-        text="jumlah",
-        labels={
-            "critical": "Polutan",
-            "jumlah": "Frekuensi"
-        }
-    )
-
-    fig_pol.update_traces(
-        marker_color="#14B8A6",
-        textposition="outside",
-        cliponaxis=False
-    )
-
-    fig_pol = style_plotly(fig_pol, height=390)
-
-    st.plotly_chart(
-        fig_pol,
-        use_container_width=True,
-        config={"displayModeBar": False}
-    )
-
-    st.markdown('</div>', unsafe_allow_html=True)
-
-# =========================================================
-# 16. HEATMAP BULANAN
-# =========================================================
-st.markdown('<div class="panel">', unsafe_allow_html=True)
-st.markdown('<div class="section-title">Pola Bulanan per Wilayah</div>', unsafe_allow_html=True)
-st.markdown(
-    '<div class="section-caption">Rata-rata ISPU per bulan dan wilayah. Warna lebih pekat berarti nilai lebih tinggi.</div>',
-    unsafe_allow_html=True
-)
-
-heat_df = (
-    filtered_df
-    .groupby(["bulan_tahun", "lokasi_nama"], as_index=False)
-    .agg(rata_rata_ispu=("max", "mean"))
-)
-
-if heat_df.empty:
-    st.info("Data belum cukup untuk membuat heatmap bulanan.")
-else:
-    pivot_heat = heat_df.pivot(
-        index="lokasi_nama",
-        columns="bulan_tahun",
-        values="rata_rata_ispu"
-    )
-
-    fig_heat = go.Figure(
-        data=go.Heatmap(
-            z=pivot_heat.values,
-            x=pivot_heat.columns,
-            y=pivot_heat.index,
-            colorscale="Blues",
-            colorbar=dict(title="ISPU"),
-            hovertemplate=
-            "Bulan: %{x}<br>" +
-            "Wilayah: %{y}<br>" +
-            "Rata-rata ISPU: %{z:.1f}<extra></extra>"
-        )
-    )
-
-    fig_heat.update_layout(
-        height=420,
-        margin=dict(l=20, r=20, t=35, b=20),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter, sans-serif", color="#0F172A")
-    )
-
-    fig_heat.update_xaxes(
-        showgrid=False,
-        linecolor="#CBD5E1",
-        tickfont=dict(color="#475569")
-    )
-
-    fig_heat.update_yaxes(
-        showgrid=False,
-        linecolor="#CBD5E1",
-        tickfont=dict(color="#475569")
-    )
-
-    st.plotly_chart(
-        fig_heat,
-        use_container_width=True,
-        config={"displayModeBar": False}
-    )
-
-st.markdown('</div>', unsafe_allow_html=True)
-
-# =========================================================
-# 17. TABEL DATA
-# =========================================================
-with st.expander("Lihat data terfilter"):
-    display_cols = [
-        "tanggal",
-        "lokasi_spku",
-        "lokasi_nama",
-        "max",
-        "categori",
-        "critical"
-    ]
-
-    available_cols = [col for col in display_cols if col in filtered_df.columns]
-
-    table_df = filtered_df[available_cols].sort_values("tanggal", ascending=False)
-    table_df["tanggal"] = table_df["tanggal"].dt.strftime("%Y-%m-%d")
-
-    st.dataframe(
-        table_df,
-        hide_index=True,
-        use_container_width=True
-    )
-
-# =========================================================
-# 18. FOOTER
-# =========================================================
-st.caption(
-    "Dashboard ini menggunakan nilai rata-rata indeks maksimum untuk analisis agregat. "
-    "Interpretasi akhir tetap perlu mempertimbangkan standar resmi dan konteks pengukuran lapangan."
-)
+# Footer Branding
+st.write("---")
+st.markdown("<p style='text-align: center; color: #6c757d; font-size: 12px;'>Dibuat untuk Edukasi Kesadaran Polusi Udara Umum © 2026</p>", unsafe_allow_html=True)
