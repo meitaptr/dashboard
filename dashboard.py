@@ -1,550 +1,540 @@
+# ==========================================================
+# DASHBOARD KUALITAS UDARA DKI JAKARTA
+# Dinas Lingkungan Hidup Provinsi DKI Jakarta
+# ==========================================================
+
 import streamlit as st
 import pandas as pd
+import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
-from datetime import datetime
+from plotly.subplots import make_subplots
+from streamlit_option_menu import option_menu
 
-# ==============================================================================
-# 1. KONFIGURASI HALAMAN & TEMA (PROFESIONAL STYLE)
-# ==============================================================================
+# ==========================================================
+# PAGE CONFIG
+# ==========================================================
 st.set_page_config(
-    page_title="India Air Quality Dashboard",
-    page_icon="💨",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    page_title="Dashboard Kualitas Udara Jakarta",
+    page_icon="🌿",
+    layout="wide"
 )
 
-# Custom CSS untuk mempercantik UI & kecocokan warna publik
+# ==========================================================
+# CUSTOM CSS (Premium Dark Theme & Responsive Layout)
+# ==========================================================
 st.markdown("""
 <style>
-
-.main-title{
-    font-size:38px;
-    font-weight:700;
-    color:white;
-    margin-bottom:5px;
+/* Background Utama Gelap */
+.main {
+    background-color: #121214;
+    color: #E2E8F0;
+}
+.block-container {
+    padding-top: 3rem;
+    padding-bottom: 1.5rem;
+    background-color: #121214;
 }
 
-.sub-title{
-    font-size:18px;
-    color:#CBD5E1;
-    margin-bottom:25px;
+/* Kustomisasi Dropdown & Multiselect agar Selaras dengan Tema Gelap */
+div[data-baseweb="select"] {
+    background-color: #1E222B !important;
+    border-radius: 8px !important;
 }
 
-.metric-box{
-    background-color:#FFFFFF;
-    padding:20px;
-    border-radius:12px;
-    border:1px solid #E2E8F0;
-    text-align:center;
-    box-shadow:0 2px 8px rgba(0,0,0,0.08);
+/* Kotak KPI Minimalis & Estetik */
+.kpi-card {
+    background: #1E222B;
+    padding: 15px;
+    border-radius: 12px;
+    border-left: 5px solid #E74C3C; 
+    box-shadow: 0px 4px 15px rgba(0,0,0,0.2);
+    text-align: center;
+    margin-bottom: 12px;
+    border-top: 1px solid #2D3139;
+    border-right: 1px solid #2D3139;
+    border-bottom: 1px solid #2D3139;
+}
+.kpi-card h4 {
+    color: #A0AEC0;
+    font-size: 12px !important;
+    margin: 0 0 6px 0 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 600;
+}
+.kpi-card h2 {
+    color: #64B5F6; 
+    font-size: 22px !important;
+    font-weight: 700;
+    margin: 0 !important;
 }
 
-.metric-val{
-    font-size:28px;
-    font-weight:bold;
-    margin:8px 0;
+/* Kotak Catatan / Insight */
+.insight-box {
+    background: #1E222B;
+    border-left: 6px solid #2E7D32; 
+    padding: 18px;
+    border-radius: 10px;
+    margin-top: 20px;
+    color: #E2E8F0;
+    font-size: 14px;
+    line-height: 1.6;
 }
 
+/* Judul Utama */
+.big-title {
+    color: #99D98C; 
+    font-weight: 800;
+    font-size: 28px;
+    margin-bottom: 5px;
+}
+.sub-title {
+    color: #64B5F6; 
+    font-size: 14px;
+    font-weight: 500;
+    margin-bottom: 20px;
+}
+
+.stTable {
+    color: #E2E8F0 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
-# ==============================================================================
-# 2. LOAD DATA & CACHING (Agar Dashboard Cepat Saat Di-load Publik)
-# ==============================================================================
+# ==========================================================
+# LOAD DATA & METEOROLOGY INTEGRATION
+# ==========================================================
 @st.cache_data
-def load_and_clean_data():
-    # Load dataset
-    df = pd.read_csv('cleaned_air_quality_india.csv', low_memory=False)
+def load_data():
+    df = pd.read_csv("ISPU_Jakarta_Clean_Final.csv")
+    df["tangal"] = pd.to_datetime(df["tanggal"]) 
+    df["tahun"] = df["tangal"].dt.year
+    df["bulan"] = df["tangal"].dt.month
+    df["nama_bulan"] = df["tangal"].dt.strftime("%b")
+    df["tipe_hari"] = np.where(df["tangal"].dt.dayofweek >= 5, "Weekend", "Weekday")
     
-    # Parsing Tanggal dan Ekstraksi Waktu
-    df['date'] = pd.to_datetime(df['date'], errors='coerce')
-    df['year'] = df['date'].dt.year
-    df['month'] = df['date'].dt.month
+    # Injeksi Data Curah Hujan & Suhu BMKG secara otomatis berdasarkan nomor bulan
+    weather_data = {
+        "bulan": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        "curah_hujan": [389.7, 304.5, 203.1, 142.5, 110.8, 96.2, 60.5, 53.2, 72.1, 121.4, 185.9, 215.3],
+        "suhu_udara": [26.8, 26.9, 27.4, 27.9, 28.2, 27.9, 27.6, 27.8, 28.3, 28.4, 27.9, 27.2]
+    }
+    df_weather = pd.DataFrame(weather_data)
     
-    # Menghapus baris yang tidak memiliki informasi tanggal krusial
-    df = df.dropna(subset=['date', 'year', 'month'])
-    
-    # Memastikan stn_code dibaca sebagai string agar tidak corrupt di BI
-    df['stn_code'] = df['stn_code'].astype(str)
-    
-    # Menghapus spasi bawaan teks pada kolom kategorikal
-    df['state'] = df['state'].str.strip()
-    df['location'] = df['location'].str.strip()
-    
+    # Gabungkan data utama dengan data meteorologi harian
+    df = pd.merge(df, df_weather, on="bulan", how="left")
     return df
 
-try:
-    df_raw = load_and_clean_data()
-except FileNotFoundError:
-    st.error("❌ File 'cleaned_air_quality_india.csv' tidak ditemukan. Pastikan file berada di folder yang sama dengan skrip ini.")
-    st.stop()
+df = load_data()
 
-
-# ==============================================================================
-# 3. SIDEBAR - FILTER & KONTROL (STRATEGI DEFAULT TO LATEST YEAR)
-# ==============================================================================
-st.sidebar.header("🔍 Filter Pencarian Data")
-
-# Filter Tahun - Default di-set ke tahun terbaru yang tersedia (2015)
-available_years = sorted(df_raw['year'].unique().astype(int), reverse=True)
-default_year_index = available_years.index(2015) if 2015 in available_years else 0
-
-selected_year = st.sidebar.selectbox(
-    "1. Pilih Tahun Analisis",
-    options=available_years,
-    index=default_year_index
-)
-
-# Filter Data Berdasarkan Tahun Terpilih Terlebih Dahulu
-df_year = df_raw[df_raw['year'] == selected_year]
-
-# Filter Negara Bagian (State) - Default Semua (Nasional)
-available_states = ["Semua India (Nasional)"] + sorted(df_year['state'].dropna().unique())
-selected_state = st.sidebar.selectbox(
-    "2. Pilih Negara Bagian (State)",
-    options=available_states
-)
-
-# Filter Kota (Location) - Dinamis menyesuaikan State yang dipilih
-if selected_state == "Semua India (Nasional)":
-    df_filtered = df_year.copy()
-    available_cities = ["Semua Kota"]
-else:
-    df_filtered = df_year[df_year['state'] == selected_state]
-    available_cities = ["Semua Kota"] + sorted(df_filtered['location'].dropna().unique())
-
-selected_city = st.sidebar.selectbox(
-    "3. Pilih Kota/Lokasi",
-    options=available_cities
-)
-
-if selected_city != "Semua Kota":
-    df_filtered = df_filtered[df_filtered['location'] == selected_city]
-
-
-# ==============================================================================
-# 4. BAGIAN HEADER UTAMA DASHBOARD
-# ==============================================================================
-context_title = f"{selected_city} - {selected_state}" if selected_city != "Semua Kota" else selected_state
-st.markdown(
-    f"<div class='main-title'>💨 Pemantau Kualitas Udara India ({context_title})</div>",
-    unsafe_allow_html=True
-)
-
-
-
-# ==============================================================================
-# 5. RINGKASAN METRIK (EXECUTIVE SUMMARY CARD) & REKOMENDASI KESEHATAN
-# ==============================================================================
-# Menghitung rata-rata nasional/wilayah untuk polutan utama
-avg_rspm = df_filtered['rspm'].mean()
-avg_no2 = df_filtered['no2'].mean()
-avg_so2 = df_filtered['so2'].mean()
-
-# ==============================================================================
-# RINGKASAN KUALITAS UDARA DINAMIS
-# ==============================================================================
-
-if pd.isna(avg_rspm):
-    ringkasan = "Data kualitas udara tidak tersedia untuk filter yang dipilih."
-
-elif avg_rspm <= 60:
-    ringkasan = f"""
-    Kualitas udara pada wilayah {context_title} tahun {selected_year}
-    tergolong baik dengan rata-rata konsentrasi partikel (RSPM)
-    sebesar {avg_rspm:.1f} µg/m³, masih berada di bawah batas aman
-    nasional India sebesar 60 µg/m³.
-    """
-
-elif avg_rspm <= 100:
-    ringkasan = f"""
-    Kualitas udara pada wilayah {context_title} tahun {selected_year}
-    tergolong sedang. Konsentrasi partikel (RSPM) mencapai
-    {avg_rspm:.1f} µg/m³ sehingga kelompok sensitif seperti anak-anak,
-    lansia, dan penderita gangguan pernapasan perlu membatasi aktivitas
-    luar ruangan dalam durasi yang panjang.
-    """
-
-else:
-    ringkasan = f"""
-    Kualitas udara pada wilayah {context_title} tahun {selected_year}
-    tergolong buruk dengan rata-rata konsentrasi partikel (RSPM)
-    sebesar {avg_rspm:.1f} µg/m³ yang telah melampaui batas aman nasional.
-    Kondisi ini berpotensi meningkatkan risiko gangguan kesehatan
-    pernapasan dan kardiovaskular.
-    """
-
-# Logika Kategori Kualitas Udara Sederhana untuk Masyarakat Berdasarkan Batas Aman RSPM/PM10 (Standar CPCB: 60 ug/m3)
-if pd.isna(avg_rspm):
-    status_udara = "Data Tidak Tersedia"
-    warna_status = "#64748B"
-    rekomendasi = "Informasi polutan partikel untuk wilayah dan rentang waktu ini belum tercatat."
-elif avg_rspm <= 60:
-    status_udara = "BAIK / AMAN"
-    warna_status = "#2ECC71" # Hijau
-    rekomendasi = "🟢 Sangat baik untuk beraktivitas di luar ruangan. Jaga kesehatan paru-paru Anda!"
-elif avg_rspm <= 100:
-    status_udara = "SEDANG (MODERATE)"
-    warna_status = "#F1C40F" # Kuning
-    rekomendasi = "🟡 Kualitas udara cukup aman, namun bagi kelompok sensitif (anak-anak/lansia) sebaiknya batasi aktivitas fisik berat yang terlalu lama di luar ruangan."
-else:
-    status_udara = "BERPOLUSI / BURUK"
-    warna_status = "#E74C3C" # Merah
-    rekomendasi = "🔴 Kurangi aktivitas luar ruangan jika tidak mendesak. Gunakan masker standar (N95) untuk melindungi diri dari partikel debu halus."
-
-
-# Box Informasi Rekomendasi Kesehatan
-st.info(f"💡 **Panduan Aktivitas Masyarakat:** {rekomendasi}")
-st.write("---")
-
-# ==============================================================================
-# EXECUTIVE KPI DASHBOARD
-# ==============================================================================
-
-st.subheader("📌 Ringkasan Eksekutif")
-
-city_pollution = (
-    df_raw.groupby('location')['rspm']
-    .mean()
-    .dropna()
-)
-
-year_pollution = (
-    df_raw.groupby('year')['rspm']
-    .mean()
-    .dropna()
-)
-
-worst_city = city_pollution.idxmax()
-worst_city_value = city_pollution.max()
-
-cleanest_city = city_pollution.idxmin()
-cleanest_city_value = city_pollution.min()
-
-worst_year = int(year_pollution.idxmax())
-worst_year_value = year_pollution.max()
-
-kpi1, kpi2, kpi3 = st.columns(3)
-
-with kpi1:
-    st.metric(
-        "🏭 Kota Paling Berpolusi",
-        worst_city,
-        f"{worst_city_value:.1f} µg/m³"
-    )
-
-with kpi2:
-    st.metric(
-        "🌿 Kota Paling Bersih",
-        cleanest_city,
-        f"{cleanest_city_value:.1f} µg/m³"
-    )
-
-with kpi3:
-    st.metric(
-        "🚨 Tahun Terburuk",
-        str(worst_year),
-        f"{worst_year_value:.1f} µg/m³"
-    )
-
-st.info(f"""
-### 📋 Ringkasan Analisis
-
-**{context_title}** pada tahun **{selected_year}** memiliki:
-
-- Rata-rata RSPM : **{avg_rspm:.1f} µg/m³**
-- Rata-rata NO₂ : **{avg_no2:.1f} µg/m³**
-- Rata-rata SO₂ : **{avg_so2:.1f} µg/m³**
-
-
-""")
-
-st.write("---")
-
-
-# ==============================================================================
-# 6. ROW VISUALISASI UTAMA (LEADERBOARD & PROPORSIONAL ZAT)
-# ==============================================================================
-col_left, col_right = st.columns([1.2, 1])
-
-with col_left:
-    st.subheader("📊 Peringkat Wilayah Berdasarkan Tingkat Polusi")
+# ==========================================================
+# SIDEBAR NAVIGATION & FILTERS
+# ==========================================================
+with st.sidebar:
+    st.markdown("### 🌿 Menu Navigasi")
     
-    # Logika Leaderboard dinamis (Jika skala nasional -> urutkan State, jika skala state -> urutkan Kota)
-    if selected_state == "Semua India (Nasional)":
-        group_col = 'state'
-        chart_title = f"Top 5 Negara Bagian (State) Paling Berpolusi Tahun {selected_year}"
-        y_label = "State / Negara Bagian"
-    else:
-        group_col = 'location'
-        chart_title = f"Peringkat Kota Paling Berpolusi di {selected_state} (Tahun {selected_year})"
-        y_label = "Kota / Lokasi"
-        
-    top_data = df_filtered.groupby(group_col)['rspm'].mean().sort_values(ascending=False).head(5).reset_index()
-    
-    if not top_data.empty and top_data['rspm'].sum() > 0:
-        fig_leaderboard = px.bar(
-            top_data,
-            x='rspm',
-            y=group_col,
-            orientation='h',
-            labels={'rspm': 'Konsentrasi RSPM (µg/m³)', group_col: y_label},
-            color='rspm',
-            color_continuous_scale='Reds'
-        )
-        fig_leaderboard.update_layout(
-            title=chart_title,
-            yaxis={'categoryorder': 'total ascending'},
-            coloraxis_showscale=False,
-            height=400,
-            margin=dict(l=20, r=20, t=85, b=20)
-        )
-        st.plotly_chart(fig_leaderboard, use_container_width=True)
-    else:
-        st.warning("Data geografi tidak mencukupi untuk membuat peringkat pada filter saat ini.")
-
-with col_right:
-    st.subheader("🧪 Proporsi Zat Penyusun Polusi Udara")
-
-    # Menghitung total kontribusi zat kimia untuk pie chart edukasi
-    pollutants_sum = df_filtered[['rspm', 'no2', 'so2']].mean()
-
-    if pollutants_sum.sum() > 0 and not pollutants_sum.isna().all():
-
-        df_prop = pd.DataFrame({
-            'Polutan': [
-                'RSPM (Partikel Debu)',
-                'NO2 (Gas Kendaraan)',
-                'SO2 (Gas Industri)'
-            ],
-            'Nilai': [
-                pollutants_sum['rspm'],
-                pollutants_sum['no2'],
-                pollutants_sum['so2']
-            ]
-        }).dropna()
-
-        # Donut Chart
-        fig_pie = px.pie(
-            df_prop,
-            values='Nilai',
-            names='Polutan',
-            hole=0.35,
-            color='Polutan',
-            color_discrete_map={
-                'RSPM (Partikel Debu)': '#E74C3C',
-                'NO2 (Gas Kendaraan)': '#E67E22',
-                'SO2 (Gas Industri)': '#F1C40F'
+    selected = option_menu(
+        menu_title=None,
+        options=[
+            "Overview ISPU Jakarta",
+            "Tren Temporal ISPU",
+            "Komparasi Stasiun",
+            "Parameter Kritis",
+            "Pola Musiman",
+            "Tentang ISPU Jkt"
+        ],
+        icons=["house", "graph-up", "bar-chart", "cloud", "calendar", "info-circle"],
+        default_index=0,
+        styles={
+            "container": {"padding": "0px", "background-color": "#1E222B"},
+            "icon": {"color": "#A0AEC0", "font-size": "15px"},
+            "nav-link": {
+                "font-size": "13px", 
+                "text-align": "left", 
+                "margin": "3px 0px", 
+                "color": "#A0AEC0", 
+                "font-weight": "500"
+            },
+            "nav-link-selected": {
+                "background-color": "#234E32", 
+                "color": "#99D98C", 
+                "font-weight": "600"
             }
-        )
+        }
+    )
+    
+    st.markdown("---")
+    st.markdown("### ⚙️ Kontrol & Filter")
+    
+    tahun_options = ["Semua Tahun"] + sorted([str(t) for t in df["tahun"].unique()])
+    selected_tahun = st.selectbox("Pilih Tahun Evaluasi:", options=tahun_options, index=0)
 
-        fig_pie.update_layout(
-            title="Kontribusi Komponen Polutan di Udara Terpilih",
-            height=500,
-            margin=dict(
-                l=20,
-                r=20,
-                t=80,
-                b=100
-            ),
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.15,
-                xanchor="center",
-                x=0.5
-            )
-        )
+    stasiun_options = ["Semua Stasiun"] + sorted(list(df["stasiun"].unique()))
+    selected_stasiun = st.selectbox("Pilih Lokasi Pemantauan (Stasiun):", options=stasiun_options, index=0)
 
-        fig_pie.update_traces(
-            textposition='inside',
-            textinfo='percent+label'
-        )
+# Proses Penyaringan Data Global Berdasarkan Opsi Dropdown
+df_filter = df.copy()
+if selected_tahun != "Semua Tahun":
+    df_filter = df_filter[df_filter["tahun"] == int(selected_tahun)]
+if selected_stasiun != "Semua Stasiun":
+    df_filter = df_filter[df_filter["stasiun"] == selected_stasiun]
 
-        st.plotly_chart(
-            fig_pie,
-            use_container_width=True,
-            config={"displayModeBar": False}
-        )
+# ==========================================================
+# UTILITY FUNCTIONS & KOORDINAT MAPS
+# ==========================================================
+def kategori_ispu(nilai):
+    if nilai <= 50: return "BAIK"
+    elif nilai <= 100: return "SEDANG"
+    elif nilai <= 199: return "TIDAK SEHAT"
+    elif nilai <= 299: return "SANGAT TIDAK SEHAT"
+    else: return "BERBAHAYA"
 
+coords = {
+    "DKI1 Bunderan HI": [-6.195, 106.823],
+    "DKI2 Kelapa Gading": [-6.159, 106.905],
+    "DKI3 Jagakarsa": [-6.334, 106.822],
+    "DKI4 Lubang Buaya": [-6.290, 106.900],
+    "DKI5 Kebon Jeruk": [-6.194, 106.764]
+}
+
+# ==========================================================
+# MENU 1: OVERVIEW KUALITAS UDARA JAKARTA
+# ==========================================================
+if selected == "Overview ISPU Jakarta":
+    st.markdown("<div class='big-title'>🌿 Overview ISPU Jakarta</div>", unsafe_allow_html=True)
+    st.markdown("<div class='sub-title'>Status Komprehensif Higiene Atmosfer Lingkungan Hidup</div>", unsafe_allow_html=True)
+
+    if df_filter.empty:
+        st.warning("⚠️ Data kosong untuk kombinasi filter ini.")
     else:
-        st.warning(
-            "Data partikel zat kimia tidak lengkap pada filter ini."
+        mean_ispu = round(df_filter["max"].mean(), 1)
+        median_ispu = round(df_filter["max"].median(), 1)
+        unhealthy_pct = round((df_filter["categori"].isin(["TIDAK SEHAT", "SANGAT TIDAK SEHAT", "BERBAHAYA"]).mean()) * 100, 1)
+        dominant_pollutant = df_filter["critical"].mode()[0] if not df_filter["critical"].dropna().empty else "N/A"
+        worst_station = df_filter.groupby("stasiun")["max"].mean().idxmax()
+        df_unhealthy = df_filter[df_filter["categori"].isin(["TIDAK SEHAT", "SANGAT TIDAK SEHAT", "BERBAHAYA"])]
+        unhealthy_station = df_unhealthy.groupby("stasiun").size().idxmax() if not df_unhealthy.empty else "N/A"
+
+        row1_col1, row1_col2, row1_col3 = st.columns(3)
+        with row1_col1: st.markdown(f'<div class="kpi-card"><h4>Rata-rata ISPU</h4><h2>{mean_ispu}</h2></div>', unsafe_allow_html=True)
+        with row1_col2: st.markdown(f'<div class="kpi-card"><h4>Median ISPU</h4><h2>{median_ispu}</h2></div>', unsafe_allow_html=True)
+        with row1_col3: st.markdown(f'<div class="kpi-card"><h4>Hari Tidak Sehat+</h4><h2>{unhealthy_pct}%</h2></div>', unsafe_allow_html=True)
+
+        row2_col1, row2_col2, row2_col3 = st.columns(3)
+        with row2_col1: st.markdown(f'<div class="kpi-card"><h4>Polutan Dominan</h4><h2>{dominant_pollutant}</h2></div>', unsafe_allow_html=True)
+        with row2_col2: st.markdown(f'<div class="kpi-card"><h4>Stasiun Terburuk</h4><h2>{worst_station}</h2></div>', unsafe_allow_html=True)
+        with row2_col3: st.markdown(f'<div class="kpi-card"><h4>Hari Polusi Terbanyak</h4><h2>{unhealthy_station}</h2></div>', unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        spatial = df_filter.groupby("stasiun").agg(
+            mean_ispu=("max", "mean"), max_ispu=("max", "max"),
+            dominant=("critical", lambda x: x.mode()[0] if not x.dropna().empty else "N/A")
+        ).reset_index()
+        spatial["kategori"] = spatial["mean_ispu"].apply(kategori_ispu)
+        spatial["lat"] = spatial["stasiun"].map(lambda x: coords.get(x, [-6.2088, 106.8456])[0])
+        spatial["lon"] = spatial["stasiun"].map(lambda x: coords.get(x, [-6.2088, 106.8456])[1])
+
+        st.markdown("##### 🗺️ Peta Distribusi Geografis Indeks ISPU")
+        fig_map = px.scatter_mapbox(
+            spatial, lat="lat", lon="lon", text="stasiun", color="mean_ispu", size="mean_ispu",
+            color_continuous_scale=["#2ECC71", "#F1C40F", "#E67E22", "#E74C3C"], size_max=22, zoom=11,
+            mapbox_style="carto-positron", hover_name="stasiun",
+            hover_data={"kategori": True, "mean_ispu": ":.1f", "dominant": True, "lat": False, "lon": False}
         )
-# ==============================================================================
-# 7. ROW VISUALISASI TREN HISTORIS
-# ==============================================================================
+        fig_map.update_layout(margin={"r":0,"t":0,"l":0,"b":0}, height=450, template="plotly_dark")
+        st.plotly_chart(fig_map, use_container_width=True)
+        
+        # --------------------------------------------------
+        # TAMBAHAN: VISUALISASI PROPORSI KATEGORI (Tanpa Heatmap)
+        # --------------------------------------------------
+        st.markdown("---")
+        st.markdown("##### 🍩 Proporsi Tingkat Kategori Keamanan")
 
-st.write("---")
-st.subheader("🏭 Top 10 Kota Paling Berpolusi di India")
+        # Layout kolom: Menggunakan satu kolom penuh atau sesuai kebutuhan estetika dashboard Anda
+        cat_counts = df_filter["categori"].value_counts().reset_index()
+        cat_counts.columns = ["Kategori", "Count"]
+        
+        # Membuat Pie Chart (Donut Chart)
+        fig_pie = px.pie(
+            cat_counts, 
+            values="Count", 
+            names="Kategori", 
+            hole=0.4,
+            color_discrete_sequence=px.colors.qualitative.Pastel
+        )
+        
+        # Update layout agar pas dengan tema dark
+        fig_pie.update_layout(
+            template="plotly_dark", 
+            height=400, 
+            showlegend=True, 
+            margin=dict(l=20, r=20, t=30, b=20)
+        )
+        
+        # Menampilkan chart
+        st.plotly_chart(fig_pie, use_container_width=True)
+        
+      
 
-top_city = (
-    df_raw.groupby('location')['rspm']
-    .mean()
-    .sort_values(ascending=False)
-    .head(10)
-    .reset_index()
-)
 
-fig_top_city = px.bar(
-    top_city,
-    x='rspm',
-    y='location',
-    orientation='h',
-    color='rspm',
-    color_continuous_scale='Reds',
-    labels={
-        'rspm':'RSPM (µg/m³)',
-        'location':'Kota'
-    }
-)
 
-fig_top_city.update_layout(
-    height=500,
-    yaxis={'categoryorder':'total ascending'},
-    title='Top 10 Kota Dengan Tingkat Polusi Tertinggi'
-)
+# ==========================================================
+# MENU 2: TREN TEMPORAL ISPU
+# ==========================================================
+elif selected == "Tren Temporal ISPU":
+    st.markdown("<div class='big-title'>📈 Tren Temporal ISPU</div>", unsafe_allow_html=True)
 
-st.plotly_chart(
-    fig_top_city,
-    use_container_width=True,
-    config={'displayModeBar':False}
-)
+    if df_filter.empty:
+        st.warning("⚠️ Data Kosong.")
+    else:
+        granularity = st.selectbox("Granularitas Analisis:", ["Harian", "Bulanan", "Tahunan"])
+        temp_df = df_filter.copy()
+        if granularity == "Harian":
+            trend = temp_df.groupby("tangal")["max"].mean().reset_index(); x_col = "tangal"
+        elif granularity == "Bulanan":
+            trend = temp_df.groupby(["tahun", "bulan", "nama_bulan"])["max"].mean().reset_index().sort_values(["tahun", "bulan"])
+            trend["periode"] = trend["tahun"].astype(str) + "-" + trend["nama_bulan"]; x_col = "periode"
+        else:
+            trend = temp_df.groupby("tahun")["max"].mean().reset_index(); x_col = "tahun"
 
-st.subheader("🌿 Top 10 Kota Dengan Udara Terbersih")
+        fig_trend = go.Figure()
+        fig_trend.add_trace(go.Scatter(x=trend[x_col], y=trend["max"], mode="lines", name="Rata-rata ISPU", line=dict(color='#64B5F6')))
+        fig_trend.update_layout(title="Grafik Tren Perubahan ISPU", template="plotly_dark", height=320, plot_bgcolor="rgba(0,0,0,0)")
+        st.plotly_chart(fig_trend, use_container_width=True)
 
-clean_city = (
-    df_raw.groupby('location')['rspm']
-    .mean()
-    .sort_values(ascending=True)
-    .head(10)
-    .reset_index()
-)
+        st.markdown("---")
+        st.markdown("### 📅 Analisis Strategis Weekday vs Weekend")
+        temp_df["unhealthy"] = np.where(temp_df["categori"].isin(["TIDAK SEHAT", "SANGAT TIDAK SEHAT", "BERBAHAYA"]), 1, 0)
+        summary = temp_df.groupby("tipe_hari").agg(mean_ispu=("max","mean"), median_ispu=("max","median"), unhealthy_pct=("unhealthy","mean")).reset_index()
+        summary["unhealthy_pct"] *= 100
 
-fig_clean = px.bar(
-    clean_city,
-    x='rspm',
-    y='location',
-    orientation='h',
-    color='rspm',
-    color_continuous_scale='Greens',
-    labels={
-        'rspm':'RSPM (µg/m³)',
-        'location':'Kota'
-    }
-)
+        col_m1, col_m2 = st.columns(2)
+       
+        with col_m1: st.metric("% Tidak Sehat Weekday", f"{summary.loc[summary['tipe_hari']=='Weekday','unhealthy_pct'].iloc[0]:.1f}%")
+        with col_m2: st.metric("% Tidak Sehat Weekend", f"{summary.loc[summary['tipe_hari']=='Weekend','unhealthy_pct'].iloc[0]:.1f}%")
 
-fig_clean.update_layout(
-    height=500,
-    yaxis={'categoryorder':'total descending'},
-    title='Top 10 Kota Dengan Udara Terbersih'
-)
+        risk_df = temp_df.groupby("tipe_hari")["unhealthy"].mean().reset_index()
+        risk_df["unhealthy"] *= 100
+        fig_risk = px.bar(risk_df, x="tipe_hari", y="unhealthy", color="tipe_hari", color_discrete_sequence=["#2E7D32", "#81C784"], text_auto=".1f")
+        fig_risk.update_layout(height=380, title="Proporsi Hari Tidak Sehat (%)", template="plotly_dark", plot_bgcolor="rgba(0,0,0,0)")
+        st.plotly_chart(fig_risk, use_container_width=True)
 
-st.plotly_chart(
-    fig_clean,
-    use_container_width=True,
-    config={'displayModeBar':False}
-)
-
-st.write("---")
-st.subheader("📈 Tren Polusi Udara India Per Tahun")
-
-yearly_trend = (
-    df_raw.groupby('year')['rspm']
-    .mean()
-    .reset_index()
-)
-
-fig_year = px.line(
-    yearly_trend,
-    x='year',
-    y='rspm',
-    markers=True,
-    labels={
-        'year':'Tahun',
-        'rspm':'RSPM (µg/m³)'
-    }
-)
-
-fig_year.update_layout(
-    height=450,
-    title='Perubahan Rata-rata Polusi Udara India dari Tahun ke Tahun'
-)
-
-st.plotly_chart(
-    fig_year,
-    use_container_width=True,
-    config={'displayModeBar':False}
-)
-
-st.warning(
-    f"🚨 Tahun dengan rata-rata polusi tertinggi adalah "
-    f"{worst_year} dengan konsentrasi RSPM "
-    f"{worst_year_value:.1f} µg/m³"
-)
-
-# ==============================================================================
-# 8. ROW VISUALISASI TREN HISTORIS (TIME SERIES) & MUSIMAN
-# ==============================================================================
-st.write("---")
-st.subheader("📆 Kapan Polusi Terparah Biasanya Terjadi? (Tren Bulanan)")
-
-# Agregasi rata-rata bulanan
-monthly_trend = df_filtered.groupby('month')[['rspm', 'no2', 'so2']].mean().reset_index()
-
-# Map nomor bulan menjadi nama bulan lokal agar mudah dibaca masyarakat
-month_names = {1:'Januari', 2:'Februari', 3:'Maret', 4:'April', 5:'Mei', 6:'Juni', 
-               7:'Juli', 8:'Agustus', 9:'September', 10:'Oktober', 11:'November', 12:'Desember'}
-monthly_trend['Nama Bulan'] = monthly_trend['month'].map(month_names)
-
-if not monthly_trend.empty:
-    fig_trend = go.Figure()
+# ==========================================================
+# MENU 3: KOMPARASI STASIUN
+# ==========================================================
+elif selected == "Komparasi Stasiun":
+    st.markdown("<div class='big-title'>📊 Komparasi Antar Stasiun</div>", unsafe_allow_html=True)
     
-    # Tambahkan garis tren RSPM
-    fig_trend.add_trace(go.Scatter(
-        x=monthly_trend['Nama Bulan'], y=monthly_trend['rspm'],
-        mode='lines+markers', name='RSPM (Partikel Debu Halus)',
-        line=dict(color='#E74C3C', width=3)
-    ))
+    kategori_pilihan = ["BAIK", "SEDANG", "TIDAK SEHAT", "SANGAT TIDAK SEHAT", "BERBAHAYA"]
+    selected_kategori = st.multiselect("Filter Kategori Kualitas Udara yang Dievaluasi:", options=kategori_pilihan, default=kategori_pilihan)
     
-    # Tambahkan garis tren NO2
-    fig_trend.add_trace(go.Scatter(
-        x=monthly_trend['Nama Bulan'], y=monthly_trend['no2'],
-        mode='lines+markers', name='NO2 (Polusi Asap Kendaraan)',
-        line=dict(color='#E67E22', width=2)
-    ))
+    df_comp = df_filter[df_filter["categori"].isin(selected_kategori)]
     
-    # Tambahkan garis tren SO2
-    fig_trend.add_trace(go.Scatter(
-        x=monthly_trend['Nama Bulan'], y=monthly_trend['so2'],
-        mode='lines+markers', name='SO2 (Asap Pabrik/Industri)',
-        line=dict(color='#F1C40F', width=2)
-    ))
-    
-    # Beri highlight berupa blok warna transparan pada musim polusi kritis (Oktober - Desember) di India
-    fig_trend.add_vrect(
-        x0="Oktober", x1="Desember", 
-        fillcolor="red", opacity=0.08, line_width=0,
-        annotation_text="⚠️ Periode Polusi Kritis (Musim Dingin)", 
-        annotation_position="top left"
-    )
+    if df_comp.empty:
+        st.warning("⚠️ Data Kosong untuk kategori yang dipilih.")
+    else:
+        col_box, col_stack = st.columns(2)
+        with col_box:
+            st.markdown("##### 📦 Rentang Distribusi & Deteksi Nilai Ekstrem (Boxplot)")
+            fig_box = px.box(df_comp, x="stasiun", y="max", color="stasiun")
+            fig_box.update_layout(height=450, template="plotly_dark", plot_bgcolor="rgba(0,0,0,0)", showlegend=False)
+            st.plotly_chart(fig_box, use_container_width=True)
+            
+        with col_stack:
+            st.markdown("##### 📊 Akumulasi Proporsi Kategori Udara (Stacked Bar)")
+            stack_data = df_comp.groupby(["stasiun", "categori"]).size().reset_index(name="jumlah_hari")
+            fig_stack = px.bar(
+                stack_data, x="stasiun", y="jumlah_hari", color="categori",
+                color_discrete_map={"BAIK": "#2ECC71", "SEDANG": "#3498DB", "TIDAK SEHAT": "#F1C40F", "SANGAT TIDAK SEHAT": "#E67E22", "BERBAHAYA": "#E74C3C"},
+                labels={"jumlah_hari": "Jumlah Hari Pemantauan"}
+            )
+            fig_stack.update_layout(height=450, template="plotly_dark", plot_bgcolor="rgba(0,0,0,0)", barmode="stack")
+            st.plotly_chart(fig_stack, use_container_width=True)
 
-    fig_trend.update_layout(
-        title=f"Grafik Fluktuasi Polutan Udara Bulanan di Wilayah Terpilih (Tahun {selected_year})",
-        xaxis_title="Bulan",
-        yaxis_title="Konsentrasi Zat (µg/m³)",
-        height=550,
-        hovermode="x unified",
-        margin=dict(l=60, r=40, t=70, b=120),
-        legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="center", x=0.5)
-    )
+# ==========================================================
+# MENU 4: PARAMETER KRITIS
+# ==========================================================
+elif selected == "Parameter Kritis":
+    st.markdown("<div class='big-title'>☁️ Parameter Kritis & Profil Kimia Pencemar</div>", unsafe_allow_html=True)
     
-    
-    st.plotly_chart(fig_trend, use_container_width=True)
-else:
-    st.warning("Data waktu tidak memadai untuk menghasilkan grafik tren bulanan.")
+    if df_filter.empty:
+        st.warning("⚠️ Data Kosong.")
+    else:
+        col_pie, col_heat = st.columns(2)
+        with col_pie:
+            st.markdown("##### 📊 Dominasi Unsur Kimia Polutan")
+            critical_counts = df_filter["critical"].value_counts().reset_index(name="Hari")
+            fig_pie = px.pie(critical_counts, values="Hari", names="critical", color_discrete_sequence=px.colors.qualitative.Safe)
+            fig_pie.update_layout(height=350, template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)")
+            st.plotly_chart(fig_pie, use_container_width=True)
+            
+        with col_heat:
+            st.markdown("##### 🔗 Matriks Korelasi Antar Parameter Zat")
+            pollutants_list = ['pm10', 'pm25', 'so2', 'co', 'o3', 'no2']
+            valid_pollutants = [p for p in pollutants_list if p in df_filter.columns]
+            if len(valid_pollutants) > 1:
+                corr_matrix = df_filter[valid_pollutants].corr().round(2)
+                fig_heat = px.imshow(corr_matrix, text_auto=True, color_continuous_scale="Viridis")
+                fig_heat.update_layout(height=350, template="plotly_dark")
+                st.plotly_chart(fig_heat, use_container_width=True)
 
-# Footer Dashboard Edukatif Publik
-st.markdown("---")
-st.markdown("<p style='text-align: center; color: #94A3B8; font-size: 12px;'>India Air Quality BI Dashboard | Dikembangkan untuk meningkatkan kesadaran publik terhadap bahaya pencemaran udara.</p>", unsafe_allow_html=True)
+        st.markdown("---")
+        col_siklus, col_radar = st.columns(2)
+        with col_siklus:
+            st.markdown("##### 📈 Siklus Fluktuasi Polutan Kritis per Bulan")
+            siklus_data = df_filter.groupby(["bulan", "nama_bulan", "critical"]).size().reset_index(name="jumlah_hari")
+            month_order = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+            siklus_data['nama_bulan'] = pd.Categorical(siklus_data['nama_bulan'], categories=month_order, ordered=True)
+            siklus_data = siklus_data.sort_values("bulan")
+            fig_siklus = px.line(siklus_data, x="nama_bulan", y="jumlah_hari", color="critical", markers=True)
+            fig_siklus.update_layout(height=420, template="plotly_dark", plot_bgcolor="rgba(0,0,0,0)")
+            st.plotly_chart(fig_siklus, use_container_width=True)
+            
+        with col_radar:
+            st.markdown("##### 🕸️ Profil Karakteristik Spesifik Kandungan Polutan Lintasan Radar per Stasiun")
+            if len(valid_pollutants) > 0:
+                radar_df = df_filter.groupby("stasiun")[valid_pollutants].mean().reset_index()
+                fig_radar = go.Figure()
+                for idx, row in radar_df.iterrows():
+                    r_values = [row[p] for p in valid_pollutants] + [row[valid_pollutants[0]]]
+                    theta_labels = [p.upper() for p in valid_pollutants] + [valid_pollutants[0].upper()]
+                    fig_radar.add_trace(go.Scatterpolar(r=r_values, theta=theta_labels, fill='toself', name=row["stasiun"]))
+                fig_radar.update_layout(polar=dict(radialaxis=dict(visible=True, gridcolor="#4A4A4A"), angularaxis=dict(gridcolor="#4A4A4A")), height=420, template="plotly_dark")
+                st.plotly_chart(fig_radar, use_container_width=True)
+
+# ==========================================================
+# MENU 5: POLA MUSIMAN (HEATMAP & COMPARISON ONLY)
+# ==========================================================
+elif selected == "Pola Musiman":
+    st.markdown("<div class='big-title'>📅 Pola Musiman & Dampak Meteorologi Kota</div>", unsafe_allow_html=True)
+    st.markdown("<div class='sub-title'>Analisis intensitas polusi bulanan historis dan hubungannya dengan curah hujan jangka panjang</div>", unsafe_allow_html=True)
+    
+    # Mempertahankan filter stasiun agar analisis spesifik lokasi tetap akurat
+    df_seasonal = df.copy()
+    if selected_stasiun != "Semua Stasiun":
+        df_seasonal = df_seasonal[df_seasonal["stasiun"] == selected_stasiun]
+        
+    if df_seasonal.empty:
+        st.warning("⚠️ Data Kosong untuk kombinasi filter ini.")
+    else:
+        # Menampilkan catatan metodologi jangka panjang demi validitas data cuaca
+        if selected_tahun != "Semua Tahun":
+            st.info(f"ℹ️ **Catatan Metodologi:** Untuk menu ini, data dikunci menggunakan agregasi jangka panjang (2010–2023) agar sebanding dengan data **Normal Klimatologi BMKG** dan memperlihatkan pola musiman yang valid.")
+
+        # --- 1. HEATMAP INTENSITAS POLUSI UDARA (DI ATAS) ---
+        st.markdown("##### 🌡️ Matriks Intensitas Polusi: Rata-Rata ISPU per Bulan dan Tahun (2010-2023)")
+        
+        # Membuat urutan bulan yang benar (Januari - Desember)
+        month_order = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        
+        # Agregasi data untuk heatmap
+        heatmap_data = df_seasonal.groupby(["tahun", "nama_bulan"])["max"].mean().reset_index()
+        heatmap_pivot = heatmap_data.pivot(index="tahun", columns="nama_bulan", values="max")
+        heatmap_pivot = heatmap_pivot.reindex(columns=month_order)
+        
+        # Visualisasi Heatmap
+        fig_heat = px.imshow(
+            heatmap_pivot,
+            labels=dict(x="Bulan", y="Tahun", color="Rata-Rata ISPU"),
+            x=month_order,
+            y=heatmap_pivot.index,
+            color_continuous_scale="YlOrRd", 
+            text_auto=".0f"
+        )
+        fig_heat.update_layout(
+            height=480,
+            template="plotly_dark",
+            plot_bgcolor="rgba(0,0,0,0)",
+            xaxis=dict(title="Bulan Sektoral"),
+            yaxis=dict(title="Tahun Pemantauan", dtick=1)
+        )
+        st.plotly_chart(fig_heat, use_container_width=True)
+        
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown("---")
+        
+        # --- 2. PERBANDINGAN CURAH HUJAN DENGAN ISPU (DI BAWAH) ---
+        st.markdown("##### 🌦️ Efek Pembilasan Atmosfer: Tren Distribusi ISPU vs Volume Curah Hujan Bulanan")
+        
+        # Agregasi bulanan makro kumulatif
+        monthly_agg = df_seasonal.groupby(["bulan", "nama_bulan"]).agg(
+            mean_ispu=("max", "mean"),
+            rain_mm=("curah_hujan", "first")
+        ).reset_index().sort_values("bulan")
+        
+        fig_dual = make_subplots(specs=[[{"secondary_y": True}]])
+        
+        # Bar chart untuk Curah Hujan (Sumbu Y Kiri)
+        fig_dual.add_trace(
+            go.Bar(
+                x=monthly_agg["nama_bulan"], y=monthly_agg["rain_mm"],
+                name="Rata-Rata Curah Hujan BMKG (mm)", marker_color="rgba(79, 162, 227, 0.4)",
+                hovertemplate="%{y:.1f} mm"
+            ),
+            secondary_y=False
+        )
+        # Line chart untuk Rata-rata ISPU Kumulatif (Sumbu Y Kanan)
+        fig_dual.add_trace(
+            go.Scatter(
+                x=monthly_agg["nama_bulan"], y=monthly_agg["mean_ispu"],
+                name="Rata-Rata ISPU Jangka Panjang", mode="lines+markers",
+                line=dict(color="#E74C3C", width=3), marker=dict(size=8),
+                hovertemplate="ISPU: %{y:.1f}"
+            ),
+            secondary_y=True
+        )
+        
+        fig_dual.update_layout(
+            height=400, template="plotly_dark", plot_bgcolor="rgba(0,0,0,0)",
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            xaxis=dict(title="Siklus Bulan (Januari - Desember)")
+        )
+        fig_dual.update_yaxes(title_text="Volume Curah Hujan Normal (mm)", secondary_y=False, gridcolor="#2D3139")
+        fig_dual.update_yaxes(title_text="Baseline Indeks Standar Pencemar Udara (ISPU)", secondary_y=True)
+        st.plotly_chart(fig_dual, use_container_width=True)
+        
+        # --- TAMBAHAN DISCLAIMER KETERBATASAN DATA ---
+        st.markdown("""
+        <div style="background-color: #1E222B; padding: 12px; border-radius: 6px; border: 1px solid #2D3139; margin-top: -10px;">
+            <p style="color: #A0AEC0; font-size: 13px; margin: 0; font-style: italic;">
+                ⚠️ <b>Disclaimer Keterbatasan Data:</b> Visualisasi komparasi hubungan meteorologi di atas disajikan dengan keterbatasan bahwa nilai yang ditampilkan hanya didasarkan pada perhitungan <b>rata-rata tahunan</b> dan <b>rata-rata kumulatif ISPU dari rentang waktu tahun 2010 sampai dengan 2023</b>. Grafik ini ditujukan sebagai analisis tren makro jangka panjang dan tidak mencerminkan fluktuasi anomali cuaca ekstrem secara real-time dari hari ke hari.
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        # --- KOTAK INSIGHT YANG DISESUAIKAN ---
+        st.markdown("""
+        <div class="insight-box">
+        <b>💡 Narasi Analisis Pola Musiman & Kepadatan Polusi:</b><br><br>
+        1. <b>Konsistensi Siklus Tahunan (Heatmap Atas):</b> Visualisasi matriks intensitas (heatmap) memperlihatkan secara jelas bahwa dari tahun ke tahun (2010–2023), penumpukan polusi udara ekstrem di Jakarta selalu terulang pada pola bulan yang sama, yakni menebal pada bulan <b>Juni hingga September</b> (ditandai dengan blok warna oranye tua hingga merah pekat).<br>
+        2. <b>Sebab-Akibat Faktor Meteorologi (Grafik Bawah):</b> Pola konsisten pada heatmap tersebut terjawab melalui grafik komparasi di bawahnya. Penurunan drastis polusi pada bulan Desember–Februari terjadi bersamaan dengan puncak tingginya curah hujan kota (<i>Rain-Washing Effect</i>). Sebaliknya, ketiadaan hujan di pertengahan tahun memicu polutan terperangkap di atmosfer dan menaikkan angka ISPU ke level tertinggi.
+        </div>
+        """, unsafe_allow_html=True)
+
+# ==========================================================
+# MENU 6: TENTANG ISPU JKT (EDUKASI PARADIGMA POLUTAN)
+# ==========================================================
+elif selected == "Tentang ISPU Jkt":
+    st.markdown("<div class='big-title'>ℹ️ Tentang Kategori & Parameter ISPU</div>", unsafe_allow_html=True)
+    st.markdown("<div class='sub-title'>Informasi Edukasi Acuan Regulasi Peraturan MenLHK No. 14 Tahun 2020</div>", unsafe_allow_html=True)
+    
+    st.markdown("""
+    ### 📊 Batasan Nilai Kategori Indeks Standar Pencemar Udara (ISPU)
+    Berikut adalah klasifikasi resmi nilai parameter ISPU beserta dampaknya terhadap kesehatan lingkungan:
+    
+    * **0 - 50 (Baik):** Kualitas udara yang tidak memberikan efek negatif terhadap kesehatan manusia, hewan, atau vegetasi tanaman.
+    * **51 - 100 (Sedang):** Kualitas udara yang tidak berpengaruh langsung pada kesehatan manusia, namun mulai berdampak pada tumbuhan yang sensitif terhadap polusi.
+    * **101 - 199 (Tidak Sehat):** Kualitas udara yang merugikan bagi kelompok populasi sensitif (penderita asma, anak-anak, lansia) serta berpotensi memicu gangguan sistem pernapasan umum.
+    * **200 - 299 (Sangat Tidak Sehat):** Kualitas udara dengan tingkat risiko tinggi yang memicu penurunan performa fisik serta kerentanan kesehatan masif pada sebagian besar populasi.
+    * **300+ (Berbahaya):** Tingkat polusi kritis ekstrem yang membahayakan kesehatan populasi secara global dan membutuhkan penanganan/evakuasi darurat.
+    
+    ---
+    
+    ### ☁️ Mengenal Parameter Zat Kimia Pencemar Utama
+    1.  **PM10 & PM2.5 (Particulate Matter):** Partikel padat halus berukuran mikro. PM2.5 merupakan zat paling kritis karena mampu menembus jaringan terdalam paru-paru hingga ke pembuluh darah darah.
+    2.  **O3 (Ozon Permukaan):** Terbentuk sekunder akibat reaksi fotokimia gas hidrokarbon dan radiasi sinar matahari. Dominan meningkat tajam pada iklim panas kering.
+    3.  **CO (Karbon Monoksida):** Gas tidak berbau sisa pembakaran mesin kendaraan bermotor yang tidak sempurna.
+    4.  **SO2 & NO2 (Sulfur & Nitrogen Dioksida):** Indikator polutan sekunder yang bersumber kuat dari aktivitas cerobong industri kilang minyak, pabrik, dan emisi transportasi massal.
+    """)
